@@ -138,8 +138,7 @@ export function clean(source: string, options = defaults) {
     const required = ['author', 'title', 'year']
     if (entry.type === 'article') required.push('journal')
     const missing = required.filter((name) => !value(entry, name))
-    if (missing.length)
-      warnings.push((entry.key || '(no key)') + ' — Missing ' + missing.join(', '))
+    if (missing.length) warnings.push({ kind: 'missing', key: entry.key, fields: missing })
     entry.fields = entry.fields.filter((f) => {
       if (options.strip.includes(f.name)) {
         stripped++

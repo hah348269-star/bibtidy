@@ -16,12 +16,12 @@ describe('BibTeX syntax', () => {
     expect(result.output).toContain('j # " test"')
     expect(result.count).toBe(1)
   })
-  it.each(['@book{k,author={Oops}', '@misc{k,broken}'])(
-    'preserves malformed input %s',
-    (source) => {
-      expect(clean(source)).toMatchObject({ output: source, warnings: [expect.any(String)] })
-    },
-  )
+  it.each([
+    ['@book{k,author={Oops}', { kind: 'unclosed', type: 'book' }],
+    ['@misc{k,broken}', { kind: 'malformed', type: 'misc', key: 'k' }],
+  ] as const)('preserves malformed input %s', (source, warning) => {
+    expect(clean(source)).toMatchObject({ output: source, warnings: [warning] })
+  })
   it('retains layout when formatting is disabled', () => {
     const source = '@Book(K, Year=2020, Title = {Fish})'
     expect(clean(source, { ...defaults, format: false }).output).toBe(source)
@@ -60,8 +60,8 @@ describe('cleaning', () => {
   })
   it('does not merge empty identifiers and checks article-only requirements', () => {
     expect(clean('@article{x,year={ }}@book{y,author="Lee"}').warnings).toEqual([
-      'x — Missing author, title, year, journal',
-      'y — Missing title, year',
+      { kind: 'missing', key: 'x', fields: ['author', 'title', 'year', 'journal'] },
+      { kind: 'missing', key: 'y', fields: ['title', 'year'] },
     ])
   })
   it('suffixes both colliding keys, skipping leading articles and folding accents', () => {

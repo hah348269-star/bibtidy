@@ -7,9 +7,14 @@ export type Entry = {
   fields: Field[]
 }
 
+export type Warning =
+  | { kind: 'missing'; key: string; fields: string[] }
+  | { kind: 'unclosed'; type: string }
+  | { kind: 'malformed'; type: string; key: string }
+
 export function parse(source: string) {
   const blocks: (Entry | string)[] = []
-  const warnings: string[] = []
+  const warnings: Warning[] = []
   const start = /%[^\n]*|@([\w-]+)\s*([{(])/g
   let cursor = 0
   for (let match; (match = start.exec(source));) {
@@ -38,7 +43,7 @@ export function parse(source: string) {
       }
     }
     if (i >= source.length) {
-      warnings.push('Unclosed @' + type + ' entry. Remaining text kept unchanged.')
+      warnings.push({ kind: 'unclosed', type })
       break
     }
     start.lastIndex = i + 1
@@ -53,7 +58,7 @@ export function parse(source: string) {
       }
       const field = part.match(/^(\s*([^\s=,]+)\s*=\s*)([\s\S]+?)(\s*)$/)
       if (!field) {
-        warnings.push('Could not parse @' + type + ' ' + key + '. Kept unchanged.')
+        warnings.push({ kind: 'malformed', type, key })
         tail = ''
         break
       }

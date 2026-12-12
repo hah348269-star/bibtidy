@@ -22,18 +22,16 @@ import { clean, defaults, removable } from './lib/bibtex'
 import { sample } from './sample'
 import './style.css'
 
-const switches = [
-  ['deduplicate', 'Deduplicate entries', 'Match by DOI or title'],
-  ['keys', 'Standardize citation keys', 'Author + year + title word'],
-  ['protect', 'Protect acronyms', 'Keep uppercase letters in titles'],
-  ['format', 'Normalize formatting', '2-space indent and field order'],
-] as const
+import { LanguageProvider, useLanguage } from './lib/i18n/context'
+
+const switches = ['deduplicate', 'keys', 'protect', 'format'] as const
 
 function App() {
+  const { language, selectLanguage, t } = useLanguage()
   const [input, setInput] = useState(sample)
   const [options, setOptions] = useState(defaults)
   const [drag, setDrag] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<'invalidFile' | 'readError' | 'clipboardError' | null>(null)
   const [copied, setCopied] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const gutter = useRef<HTMLDivElement>(null)
@@ -45,16 +43,16 @@ function App() {
 
   function replace(text: string) {
     setInput(text)
-    setError('')
+    setError(null)
     textarea.current?.scrollTo(0, 0)
   }
   async function upload(f?: File) {
     if (!f) return
-    if (!/\.bib$/i.test(f.name)) return setError('Choose a .bib file to import.')
+    if (!/\.bib$/i.test(f.name)) return setError('invalidFile')
     try {
       replace(await f.text())
     } catch {
-      setError('Unable to read this file.')
+      setError('readError')
     }
   }
   async function copy() {
@@ -63,7 +61,7 @@ function App() {
       setCopied(true)
       setTimeout(() => setCopied(false), 1600)
     } catch {
-      setError('Clipboard unavailable. Select the output and copy it manually.')
+      setError('clipboardError')
     }
   }
   function download() {
@@ -76,16 +74,25 @@ function App() {
   return (
     <>
       <header>
-        <div className="wrap flex flex-wrap items-center justify-between gap-3">
+        <div className="wrap header-content">
           <h1 className="flex items-center">
             <span className="brand">
               <BookOpen size={24} />
             </span>
-            BibTidy <span className="subtitle">— BibTeX Cleaner &amp; Formatter</span>
+            BibTidy <span className="subtitle">— {t.subtitle}</span>
           </h1>
           <div className="privacy">
             <ShieldCheck />
-            100% Local Processing — Your references never leave your browser
+            {t.privacy}
+          </div>
+          <div className="languages" role="group" aria-label={t.language}>
+            <button lang="en" aria-pressed={language === 'en'} onClick={() => selectLanguage('en')}>
+              EN
+            </button>
+            <span aria-hidden="true">/</span>
+            <button lang="zh" aria-pressed={language === 'zh'} onClick={() => selectLanguage('zh')}>
+              中文
+            </button>
           </div>
         </div>
       </header>
@@ -94,15 +101,15 @@ function App() {
           <div className="flex justify-between items-center">
             <h2>
               <SlidersHorizontal />
-              Cleaning options
+              {t.options}
             </h2>
             <button className="quiet" onClick={() => setOptions(defaults)}>
               <RotateCcw />
-              Reset defaults
+              {t.reset}
             </button>
           </div>
           <div className="fields flex items-center flex-wrap gap-2">
-            <strong>Strip fields</strong>
+            <strong>{t.strip}</strong>
             {removable.map((name) => (
               <label key={name}>
                 <input
@@ -122,7 +129,7 @@ function App() {
             ))}
           </div>
           <div className="switches grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-            {switches.map(([key, label, hint]) => (
+            {switches.map((key) => (
               <label key={key}>
                 <input
                   type="checkbox"
@@ -130,8 +137,8 @@ function App() {
                   onChange={(e) => setOptions({ ...options, [key]: e.target.checked })}
                 />
                 <span>
-                  {label}
-                  <small>{hint}</small>
+                  {t[key]}
+                  <small>{t[`${key}Hint`]}</small>
                 </span>
               </label>
             ))}
@@ -139,7 +146,7 @@ function App() {
         </section>
         {error && (
           <p role="alert" className="text-red-700 mb-3">
-            {error}
+            {t[error]}
           </p>
         )}
         <div className="grid gap-4 lg:grid-cols-2">
@@ -161,16 +168,16 @@ function App() {
             <div className="toolbar">
               <h2>
                 <FileInput />
-                Input
+                {t.input}
               </h2>
               <div className="actions">
                 <button className="sample" onClick={() => replace(sample)}>
                   <FlaskConical />
-                  Load Sample Dirty BibTeX
+                  {t.sample}
                 </button>
                 <button onClick={() => file.current?.click()}>
                   <Upload />
-                  Upload .bib
+                  {t.upload}
                 </button>
                 <input
                   hidden
@@ -193,16 +200,16 @@ function App() {
               </div>
               <textarea
                 ref={textarea}
-                aria-label="BibTeX input"
+                aria-label={t.inputLabel}
                 spellCheck={false}
                 autoCapitalize="off"
                 autoCorrect="off"
                 wrap="off"
-                placeholder="Paste BibTeX or drop a .bib file here…"
+                placeholder={t.placeholder}
                 value={input}
                 onChange={(e) => {
                   setInput(e.target.value)
-                  setError('')
+                  setError(null)
                 }}
                 onScroll={(e) => {
                   if (gutter.current) gutter.current.scrollTop = e.currentTarget.scrollTop
@@ -212,11 +219,11 @@ function App() {
             <footer>
               <span>
                 <Upload />
-                Drag &amp; drop a .bib file here
+                {t.drop}
               </span>
               <button className="quiet" onClick={() => replace('')}>
                 <Trash2 />
-                Clear
+                {t.clear}
               </button>
             </footer>
           </section>
@@ -224,20 +231,20 @@ function App() {
             <div className="toolbar">
               <h2>
                 <FileCheck2 />
-                Cleaned output
+                {t.output}
               </h2>
               <div className="actions">
                 <button disabled={!output} onClick={copy}>
                   {copied ? <Check /> : <Copy />}
-                  {copied ? 'Copied' : 'Copy'}
+                  {copied ? t.copied : t.copy}
                 </button>
                 <button className="primary" disabled={!output} onClick={download}>
                   <Download />
-                  Download .bib
+                  {t.download}
                 </button>
               </div>
             </div>
-            <pre className="editor output" aria-label="Cleaned BibTeX" tabIndex={0}>
+            <pre className="editor output" aria-label={t.outputLabel} tabIndex={0}>
               {output.split('\n').map((line, i) => {
                 const [, prefix = '', rest = line] =
                   line.match(/^(@[\w-]+|\s*[\w-]+(?=\s*=))(.*)$/) ?? []
@@ -254,41 +261,56 @@ function App() {
             <footer className="stats" aria-live="polite">
               <span>
                 <CircleCheck />
-                {total} {total === 1 ? 'entry' : 'entries'} <ArrowRight />
-                {count} {options.deduplicate ? 'unique' : 'kept'}
+                {t.entries(total)} <ArrowRight />
+                {options.deduplicate ? t.unique(count) : t.kept(count)}
               </span>
               <span>
                 <Scissors />
-                {stripped} {stripped === 1 ? 'field' : 'fields'} stripped
+                {t.stripped(stripped)}
               </span>
               <span className={warnings.length ? 'warn' : ''}>
                 <TriangleAlert />
-                {warnings.length} warning{warnings.length === 1 ? '' : 's'}
+                {t.warnings(warnings.length)}
               </span>
             </footer>
           </section>
         </div>
         <section className="validation">
           <h2>
-            {warnings.length ? <TriangleAlert className="warn" /> : <CircleCheck />}Validation
-            warnings <span>{warnings.length}</span>
+            {warnings.length ? <TriangleAlert className="warn" /> : <CircleCheck />}
+            {t.validation} <span>{warnings.length}</span>
           </h2>
           {warnings.length ? (
             <ul>
               {warnings.map((warning, i) => (
-                <li key={i}>{warning}</li>
+                <li key={i}>
+                  {warning.kind === 'missing' ? (
+                    <>
+                      <code>{warning.key || t.noKey}</code> — {t.missing}{' '}
+                      <code>{warning.fields.join(t.separator)}</code>
+                    </>
+                  ) : (
+                    <>
+                      <code>
+                        @{warning.type}
+                        {warning.kind === 'malformed' && ' ' + warning.key}
+                      </code>{' '}
+                      — {t[warning.kind]}
+                    </>
+                  )}
+                </li>
               ))}
             </ul>
           ) : (
-            <p>
-              {count
-                ? 'All required fields are present.'
-                : 'Add references to check required fields.'}
-            </p>
+            <p>{count ? t.valid : t.empty}</p>
           )}
         </section>
       </main>
     </>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(
+  <LanguageProvider>
+    <App />
+  </LanguageProvider>,
+)

@@ -1,4 +1,5 @@
 import { parse, type Entry } from './parser'
+import { abbreviateJournalField, type JournalDictionary } from './journal'
 
 export const removable = ['abstract', 'file', 'keywords', 'note', 'urldate', 'month', 'doi', 'url']
 export const defaults = {
@@ -12,6 +13,7 @@ const order = [
   'author',
   'title',
   'journal',
+  'journaltitle',
   'booktitle',
   'editor',
   'publisher',
@@ -101,13 +103,14 @@ function render(entry: Entry, format: boolean) {
   ].join('\n')
 }
 
-export function clean(source: string, options = defaults) {
+export function clean(source: string, options = defaults, journals?: JournalDictionary) {
   const { blocks, warnings } = parse(source)
   const dois = new Map<string, Entry>()
   const titles = new Map<string, Entry>()
   const targets = new Map<string, Entry>()
   let total = 0
   let stripped = 0
+  let abbreviated = 0
   const kept = blocks.filter((entry) => {
     if (typeof entry === 'string') return true
     total++
@@ -136,7 +139,7 @@ export function clean(source: string, options = defaults) {
       link.value = '{' + target.key + '}'
     }
     const required = ['author', 'title', 'year']
-    if (entry.type === 'article') required.push('journal')
+    if (entry.type === 'article' && !value(entry, 'journaltitle')) required.push('journal')
     const missing = required.filter((name) => !value(entry, name))
     if (missing.length) warnings.push({ kind: 'missing', key: entry.key, fields: missing })
     entry.fields = entry.fields.filter((f) => {
@@ -145,11 +148,16 @@ export function clean(source: string, options = defaults) {
         return false
       }
       if (options.protect && f.name === 'title') f.value = protectTitle(f.value)
+      if (journals && (f.name === 'journal' || f.name === 'journaltitle')) {
+        const shortened = abbreviateJournalField(f.value, journals)
+        if (shortened !== f.value) abbreviated++
+        f.value = shortened
+      }
       return true
     })
   }
   const output = kept
     .map((block) => (typeof block === 'string' ? block : render(block, options.format)))
     .join('\n\n')
-  return { output, total, count: entries.length, stripped, warnings }
+  return { output, total, count: entries.length, stripped, abbreviated, warnings }
 }

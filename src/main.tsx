@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   BookOpen,
@@ -17,28 +17,51 @@ import {
   ArrowRight,
   CircleCheck,
   Scissors,
+  BookMarked,
 } from 'lucide-react'
 import { clean, defaults, removable } from './lib/bibtex'
+import type { JournalDictionary } from './lib/bibtex/journal'
 import { sample } from './sample'
 import './style.css'
 
 import { LanguageProvider, useLanguage } from './lib/i18n/context'
 
-const switches = ['deduplicate', 'keys', 'protect', 'format'] as const
+const switches = ['deduplicate', 'keys', 'protect', 'format', 'abbreviate'] as const
+const initialOptions = { ...defaults, abbreviate: false }
 
 function App() {
   const { language, selectLanguage, t } = useLanguage()
   const [input, setInput] = useState(sample)
-  const [options, setOptions] = useState(defaults)
+  const [options, setOptions] = useState(initialOptions)
+  const [journals, setJournals] = useState<JournalDictionary>()
+  const [journalError, setJournalError] = useState(false)
+  const loadingJournals = options.abbreviate && !journals
+  useEffect(() => {
+    if (!loadingJournals) return
+    let active = true
+    setJournalError(false)
+    import('./lib/bibtex/journals.json')
+      .then(({ default: dictionary }) => {
+        if (active) setJournals(dictionary)
+      })
+      .catch(() => {
+        if (!active) return
+        setOptions((current) => ({ ...current, abbreviate: false }))
+        setJournalError(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [loadingJournals])
   const [drag, setDrag] = useState(false)
   const [error, setError] = useState<'invalidFile' | 'readError' | 'clipboardError' | null>(null)
   const [copied, setCopied] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const gutter = useRef<HTMLDivElement>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
-  const { output, total, count, stripped, warnings } = useMemo(
-    () => clean(input, options),
-    [input, options],
+  const { output, total, count, stripped, abbreviated, warnings } = useMemo(
+    () => clean(input, options, options.abbreviate ? journals : undefined),
+    [input, options, journals],
   )
 
   function replace(text: string) {
@@ -103,7 +126,13 @@ function App() {
               <SlidersHorizontal />
               {t.options}
             </h2>
-            <button className="quiet" onClick={() => setOptions(defaults)}>
+            <button
+              className="quiet"
+              onClick={() => {
+                setOptions(initialOptions)
+                setJournalError(false)
+              }}
+            >
               <RotateCcw />
               {t.reset}
             </button>
@@ -128,7 +157,7 @@ function App() {
               </label>
             ))}
           </div>
-          <div className="switches grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="switches grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-[1fr_1fr_1fr_1fr_1.2fr]">
             {switches.map((key) => (
               <label key={key}>
                 <input
@@ -136,7 +165,7 @@ function App() {
                   checked={options[key]}
                   onChange={(e) => setOptions({ ...options, [key]: e.target.checked })}
                 />
-                <span>
+                <span className="text-balance">
                   {t[key]}
                   <small>{t[`${key}Hint`]}</small>
                 </span>
@@ -144,6 +173,11 @@ function App() {
             ))}
           </div>
         </section>
+        {journalError && (
+          <p role="alert" className="text-red-700 mb-3">
+            {t.journalError}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-red-700 mb-3">
             {t[error]}
@@ -234,11 +268,15 @@ function App() {
                 {t.output}
               </h2>
               <div className="actions">
-                <button disabled={!output} onClick={copy}>
+                <button disabled={!output || loadingJournals} onClick={copy}>
                   {copied ? <Check /> : <Copy />}
                   {copied ? t.copied : t.copy}
                 </button>
-                <button className="primary" disabled={!output} onClick={download}>
+                <button
+                  className="primary"
+                  disabled={!output || loadingJournals}
+                  onClick={download}
+                >
                   <Download />
                   {t.download}
                 </button>
@@ -268,6 +306,12 @@ function App() {
                 <Scissors />
                 {t.stripped(stripped)}
               </span>
+              {options.abbreviate && (
+                <span>
+                  <BookMarked />
+                  {loadingJournals ? t.loadingJournals : t.abbreviated(abbreviated)}
+                </span>
+              )}
               <span className={warnings.length ? 'warn' : ''}>
                 <TriangleAlert />
                 {t.warnings(warnings.length)}

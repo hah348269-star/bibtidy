@@ -5,6 +5,16 @@ describe('translations', () => {
   const { en, zh } = dictionaries
   it('has the same keys in English and Simplified Chinese', () => {
     expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort())
+    for (const key of Object.keys(en) as (keyof typeof en)[]) {
+      expect(typeof zh[key]).toBe(typeof en[key])
+    }
+  })
+  it('labels the ISO 4 option and its count in both languages', () => {
+    expect(en.abbreviate).toBe('Abbreviate journal names (ISO 4)')
+    expect(zh.abbreviate).toBe('期刊名标准缩写 (ISO 4)')
+    expect(en.abbreviated(1)).toBe('1 journal abbreviated')
+    expect(en.abbreviated(0)).toBe('0 journals abbreviated')
+    expect(zh.abbreviated(2)).toBe('已缩写 2 个期刊名')
   })
   it('localizes counts including English plurals', () => {
     expect(en.entries(1)).toBe('1 entry')

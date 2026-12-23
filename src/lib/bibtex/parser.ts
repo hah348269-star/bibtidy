@@ -1,10 +1,17 @@
-export type Field = { name: string; prefix: string; value: string; end: string }
+export type Field = {
+  name: string
+  prefix: string
+  value: string
+  end: string
+  valueStart: number
+}
 export type Entry = {
   type: string
   key: string
   open: string
   tail: string
   fields: Field[]
+  closeAt: number
 }
 
 export type Warning =
@@ -17,7 +24,7 @@ export function parse(source: string) {
   const warnings: Warning[] = []
   const start = /%[^\n]*|@([\w-]+)\s*([{(])/g
   let cursor = 0
-  for (let match; (match = start.exec(source));) {
+  for (let match; (match = start.exec(source)); ) {
     if (!match[1]) continue
     const type = match[1].toLowerCase()
     const close = match[2] === '(' ? ')' : '}'
@@ -48,7 +55,9 @@ export function parse(source: string) {
     }
     start.lastIndex = i + 1
     if (['string', 'preamble', 'comment'].includes(type)) continue
-    const key = parts.shift()!.trim()
+    const keyPart = parts.shift()!
+    const key = keyPart.trim()
+    let partStart = match.index + match[0].length + keyPart.length + 1
     const fields: Field[] = []
     let tail = close
     for (const [index, part] of parts.entries()) {
@@ -66,13 +75,15 @@ export function parse(source: string) {
         name: field[2].toLowerCase(),
         prefix: field[1],
         value: field[3],
+        valueStart: partStart + field[1].length,
         end: field[4] + (index < parts.length - 1 ? ',' : ''),
       })
+      partStart += part.length + 1
     }
     if (!tail) continue
     const before = source.slice(cursor, match.index).trim()
     if (before) blocks.push(before)
-    blocks.push({ type, key, open: match[0], fields, tail })
+    blocks.push({ type, key, open: match[0], fields, tail, closeAt: i })
     cursor = i + 1
   }
   const rest = source.slice(cursor).trim()

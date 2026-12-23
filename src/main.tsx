@@ -18,9 +18,15 @@ import {
   CircleCheck,
   Scissors,
   BookMarked,
+  Search,
 } from 'lucide-react'
 import { clean, defaults, removable } from './lib/bibtex'
 import type { JournalDictionary } from './lib/bibtex/journal'
+import {
+  createCrossrefLookup,
+  enrichFromCrossref,
+  type EnrichmentResult,
+} from './lib/bibtex/crossref'
 import { sample } from './sample'
 import './style.css'
 
@@ -28,6 +34,7 @@ import { LanguageProvider, useLanguage } from './lib/i18n/context'
 
 const switches = ['deduplicate', 'keys', 'protect', 'format', 'abbreviate'] as const
 const initialOptions = { ...defaults, abbreviate: false }
+const lookupCrossref = createCrossrefLookup()
 
 function App() {
   const { language, selectLanguage, t } = useLanguage()
@@ -56,6 +63,11 @@ function App() {
   const [drag, setDrag] = useState(false)
   const [error, setError] = useState<'invalidFile' | 'readError' | 'clipboardError' | null>(null)
   const [copied, setCopied] = useState(false)
+  const [lookingUp, setLookingUp] = useState(false)
+  const [lookupResult, setLookupResult] = useState<
+    Omit<EnrichmentResult, 'input'> | 'cancelled' | 'error' | null
+  >(null)
+  const activeLookup = useRef<AbortController>(null)
   const file = useRef<HTMLInputElement>(null)
   const gutter = useRef<HTMLDivElement>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
@@ -64,10 +76,53 @@ function App() {
     [input, options, journals],
   )
 
-  function replace(text: string) {
+  let lookupStatus = ''
+  if (lookingUp) lookupStatus = t.crossrefLoading
+  else if (lookupResult === 'cancelled') lookupStatus = t.crossrefCancelled
+  else if (lookupResult === 'error') lookupStatus = t.crossrefError
+  else if (lookupResult) {
+    const { total, added, updated, unresolved, failed, rateLimited } = lookupResult
+    lookupStatus = total ? t.crossrefResult(added, updated) : t.crossrefNoTargets
+    if (unresolved) lookupStatus += ' ' + t.crossrefUnresolved(unresolved)
+    if (failed) lookupStatus += ' ' + t.crossrefFailed(failed)
+    if (rateLimited) lookupStatus += ' ' + t.crossrefRateLimit
+  }
+
+  function stopLookup() {
+    activeLookup.current?.abort()
+    activeLookup.current = null
+    setLookingUp(false)
+  }
+  function updateInput(text: string) {
+    stopLookup()
+    setLookupResult(null)
     setInput(text)
     setError(null)
+  }
+  function replace(text: string) {
+    updateInput(text)
     textarea.current?.scrollTo(0, 0)
+  }
+  async function fillMissingFields() {
+    if (activeLookup.current) return
+    const controller = new AbortController()
+    activeLookup.current = controller
+    setLookingUp(true)
+    setLookupResult(null)
+    try {
+      const { input: enriched, ...result } = await enrichFromCrossref(
+        input,
+        lookupCrossref,
+        controller.signal,
+      )
+      if (activeLookup.current !== controller) return
+      setInput(enriched)
+      setLookupResult(result)
+    } catch {
+      if (activeLookup.current === controller) setLookupResult('error')
+    } finally {
+      if (activeLookup.current === controller) stopLookup()
+    }
   }
   async function upload(f?: File) {
     if (!f) return
@@ -172,6 +227,31 @@ function App() {
               </label>
             ))}
           </div>
+          <div className="crossref flex flex-wrap items-center gap-x-3 gap-y-2">
+            {lookingUp ? (
+              <button
+                onClick={() => {
+                  stopLookup()
+                  setLookupResult('cancelled')
+                }}
+              >
+                {t.crossrefCancel}
+              </button>
+            ) : (
+              <button
+                disabled={!input.trim()}
+                onClick={fillMissingFields}
+                aria-describedby="crossref-note"
+              >
+                <Search />
+                {t.crossrefFill}
+              </button>
+            )}
+            <p id="crossref-note">{t.crossrefNote}</p>
+            <p className="w-full" role="status">
+              {lookupStatus}
+            </p>
+          </div>
         </section>
         {journalError && (
           <p role="alert" className="text-red-700 mb-3">
@@ -241,10 +321,7 @@ function App() {
                 wrap="off"
                 placeholder={t.placeholder}
                 value={input}
-                onChange={(e) => {
-                  setInput(e.target.value)
-                  setError(null)
-                }}
+                onChange={(e) => updateInput(e.target.value)}
                 onScroll={(e) => {
                   if (gutter.current) gutter.current.scrollTop = e.currentTarget.scrollTop
                 }}

@@ -212,6 +212,16 @@ input {
   width: 16px;
   height: 16px;
 }
+.crossref {
+  margin-top: 15px;
+  padding-top: 12px;
+  border-top: 1px solid #e7ebf2;
+  color: var(--muted);
+  font-size: 12px;
+}
+.crossref p:empty {
+  display: none;
+}
 small {
   display: block;
   font-size: 12px;

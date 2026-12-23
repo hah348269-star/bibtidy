@@ -8,7 +8,24 @@ export function detectLanguage(saved: string | null, browser = ''): Language {
 const en = {
   subtitle: 'BibTeX Cleaner & Formatter',
   language: 'Language',
-  privacy: '100% Local Processing — Your references never leave your browser',
+  privacy: 'Local cleaning · Optional Crossref lookup',
+  crossrefFill: 'Fill missing fields with Crossref',
+  crossrefNote: 'Sends only a DOI or title per lookup to Crossref to fill year, volume and pages.',
+  crossrefLoading: 'Looking up missing fields…',
+  crossrefCancel: 'Cancel lookup',
+  crossrefCancelled: 'Crossref lookup cancelled.',
+  crossrefNoTargets: 'No references with missing fields and a DOI or title to look up.',
+  crossrefError: 'Crossref lookup could not complete.',
+  crossrefResult: (fields: number, entries: number) =>
+    'Filled ' +
+    fields +
+    (fields === 1 ? ' field in ' : ' fields in ') +
+    entries +
+    (entries === 1 ? ' reference.' : ' references.'),
+  crossrefUnresolved: (n: number) =>
+    'No usable metadata for ' + n + (n === 1 ? ' reference.' : ' references.'),
+  crossrefFailed: (n: number) => n + (n === 1 ? ' lookup failed.' : ' lookups failed.'),
+  crossrefRateLimit: 'Crossref rate limit reached. Try again later.',
   options: 'Cleaning options',
   reset: 'Reset defaults',
   strip: 'Strip fields',
@@ -58,7 +75,18 @@ const en = {
 const zh: typeof en = {
   subtitle: 'BibTeX 清理与格式化工具',
   language: '界面语言',
-  privacy: '100% 本地处理 — 文献数据不会离开您的浏览器',
+  privacy: '本地清理 · 可选 Crossref 查询',
+  crossrefFill: '用 Crossref 补全缺失字段',
+  crossrefNote: '每次查询仅向 Crossref 发送 DOI 或标题，用于补全年份、卷号和页码。',
+  crossrefLoading: '正在查询缺失字段…',
+  crossrefCancel: '取消查询',
+  crossrefCancelled: '已取消 Crossref 查询。',
+  crossrefNoTargets: '没有可用 DOI 或标题查询缺失字段的文献。',
+  crossrefError: 'Crossref 查询未能完成。',
+  crossrefResult: (fields, entries) => '已为 ' + entries + ' 条文献补全 ' + fields + ' 个字段。',
+  crossrefUnresolved: (n) => n + ' 条文献未找到可用的元数据。',
+  crossrefFailed: (n) => n + ' 次查询失败。',
+  crossrefRateLimit: '已达到 Crossref 查询频率上限，请稍后重试。',
   options: '清理选项',
   reset: '恢复默认设置',
   strip: '剥离冗余字段',
